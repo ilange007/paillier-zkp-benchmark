@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Test Fase 2 — Benchmark Engine</title>
+  <style>
+    body { font-family: monospace; padding: 1rem; background: #111; color: #eee; }
+    h1   { color: #7df; }
+    pre  { background: #222; padding: .5rem; border-radius: 4px; white-space: pre-wrap; }
+    button { margin: .25rem; padding: .5rem 1rem; cursor: pointer; }
+    #log { max-height: 400px; overflow-y: auto; }
+    .ok      { color: #4f4; }
+    .timeout { color: #fa4; }
+    .error   { color: #f44; }
+  </style>
+</head>
+<body>
+  <h1>Test Fase 2 — Benchmark Engine</h1>
+  <button id="btnRun">▶ Ejecutar suite reducida</button>
+  <button id="btnCancel" disabled>■ Cancelar</button>
+  <button id="btnDownload" disabled>⬇ Descargar CSV</button>
+  <p id="status">Listo.</p>
+  <pre id="log"></pre>
+
+  <script type="module">
+    import { runFullSuite, cancelBenchmark, resultsToCSV, suggestFilename, detectBrowser, DEFAULT_CONFIG } from './src/benchmark.js';
+
+    const btnRun      = document.getElementById('btnRun');
+    const btnCancel   = document.getElementById('btnCancel');
+    const btnDownload = document.getElementById('btnDownload');
+    const statusEl    = document.getElementById('status');
+    const logEl       = document.getElementById('log');
+
+    let csvData = '';
+
+    function log(msg, cls = '') {
+      const line = document.createElement('div');
+      if (cls) line.className = cls;
+      line.textContent = msg;
+      logEl.appendChild(line);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function fmt(n) { return typeof n === 'number' ? n.toFixed(2) : String(n); }
+
+    log('Browser detectado: ' + JSON.stringify(detectBrowser()));
+
+    btnRun.addEventListener('click', async () => {
+      logEl.innerHTML = '';
+      btnRun.disabled    = true;
+      btnCancel.disabled = false;
+      btnDownload.disabled = true;
+      csvData = '';
+
+      const config = {
+        ...DEFAULT_CONFIG,
+        iterations: 2,
+        warmupIterations: 1,
+        scenarios: [{ n: 4, k: 1 }, { n: 4, k: 2 }],
+      };
+
+      statusEl.textContent = 'Ejecutando…';
+
+      function onProgress(info) {
+        statusEl.textContent =
+          `Escenario ${info.scenarioIndex + 1}/${info.totalScenarios} ` +
+          `(n=${info.scenario.n}, k=${info.scenario.k}) — ` +
+          `iter ${info.iteration}/${info.totalIterations} | ` +
+          `t_enc=${fmt(info.t_enc_last)}ms  t_zkp=${fmt(info.t_zkp_last)}ms`;
+      }
+
+      function onScenarioComplete(result, idx, total) {
+        const cls = result.status === 'ok' ? 'ok' : result.status === 'timeout' ? 'timeout' : 'error';
+        log(
+          `[${result.status.toUpperCase()}] n=${result.n} k=${result.k} ` +
+          `validSetSize=${result.validSetSize} | ` +
+          `t_enc=${fmt(result.t_enc)}ms  t_zkp=${fmt(result.t_zkp)}ms  t_total=${fmt(result.t_total)}ms ` +
+          `(${result.iterations} iters)`,
+          cls
+        );
+        console.log('ScenarioResult', result);
+
+        // Verificación: t_total ≈ t_enc + t_zkp  (tolerancia 1ms)
+        if (result.status === 'ok') {
+          const sum = +(result.t_enc + result.t_zkp).toFixed(2);
+          const diff = Math.abs(sum - result.t_total);
+          if (diff > 1) {
+            log(`  ⚠ t_total (${result.t_total}) ≠ t_enc+t_zkp (${sum}) diff=${diff.toFixed(2)}ms`, 'error');
+          }
+        }
+      }
+
+      try {
+        const results = await runFullSuite(config, onProgress, onScenarioComplete);
+
+        csvData = resultsToCSV(results);
+        log('');
+        log('--- CSV generado ---');
+        log(csvData);
+
+        // Verificar cabecera
+        const expectedHeader = 'n,k,validSetSize,t_enc,t_zkp,t_total,t_enc_min,t_enc_max,t_zkp_min,t_zkp_max,iterations,keyBits,browser,engine,timestamp,status';
+        const actualHeader = csvData.split('\n')[0];
+        if (actualHeader === expectedHeader) {
+          log('✓ Cabecera CSV correcta', 'ok');
+        } else {
+          log('✗ Cabecera CSV incorrecta:\n  ' + actualHeader, 'error');
+        }
+
+        const dataRows = csvData.split('\n').length - 1;
+        if (dataRows === results.length) {
+          log(`✓ Filas CSV: ${dataRows} (correcto)`, 'ok');
+        } else {
+          log(`✗ Filas CSV: ${dataRows} esperadas ${results.length}`, 'error');
+        }
+
+        btnDownload.disabled = false;
+        statusEl.textContent = `Suite completada — ${results.length} escenarios.`;
+      } catch (err) {
+        log('Error: ' + err.message, 'error');
+        statusEl.textContent = 'Error durante el benchmark.';
+      }
+
+      btnRun.disabled    = false;
+      btnCancel.disabled = true;
+    });
+
+    btnCancel.addEventListener('click', () => {
+      cancelBenchmark();
+      log('Cancelación solicitada…', 'timeout');
+      statusEl.textContent = 'Cancelando…';
+      btnCancel.disabled = true;
+    });
+
+    btnDownload.addEventListener('click', () => {
+      if (!csvData) return;
+      const blob = new Blob([csvData], { type: 'text/csv' });
+      const url  = URL.createObjectURL(blob);
+      const a    = document.createElement('a');
+      a.href     = url;
+      a.download = suggestFilename();
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+  </script>
+</body>
+</html>

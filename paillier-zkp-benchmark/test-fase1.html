@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Test Fase 1 — crypto-core.js</title>
+  <style>
+    body { font-family: monospace; padding: 1rem; background: #111; color: #eee; }
+    .ok  { color: #4f4; }
+    .err { color: #f44; }
+    .inf { color: #aaf; }
+    pre  { margin: 0.2rem 0; }
+  </style>
+</head>
+<body>
+<h2>Fase 1 — Pruebas de crypto-core.js</h2>
+<div id="log"></div>
+
+<script type="module">
+import {
+  paillierKeyGen, paillierEncrypt, paillierDecrypt,
+  buildValidSet, zkpGenerate, zkpVerify
+} from './src/crypto-core.js';
+
+const log = document.getElementById('log');
+function print(msg, cls = '') {
+  const pre = document.createElement('pre');
+  pre.className = cls;
+  pre.textContent = msg;
+  log.appendChild(pre);
+}
+function ok(msg)  { print('✓ ' + msg, 'ok'); }
+function err(msg) { print('✗ ' + msg, 'err'); }
+function inf(msg) { print('  ' + msg, 'inf'); }
+
+async function run() {
+  print('── buildValidSet ─────────────────────────────');
+
+  const v41 = buildValidSet(4, 1);
+  const v41_ok = v41.length === 5 && v41.every((v, i) => v === BigInt(i));
+  v41_ok ? ok(`buildValidSet(4,1) = [${v41}]`) : err(`buildValidSet(4,1) fallo: [${v41}]`);
+
+  const v42 = buildValidSet(4, 2);
+  v42.length === 11 ? ok(`buildValidSet(4,2) tiene ${v42.length} elementos`) : err(`buildValidSet(4,2) tiene ${v42.length} (esperado 11)`);
+
+  print('── paillierKeyGen 512 bits ───────────────────');
+  const t0 = performance.now();
+  const { publicKey: pk, privateKey: sk } = await paillierKeyGen(512);
+  const t1 = performance.now();
+  ok(`paillierKeyGen(512) en ${(t1 - t0).toFixed(0)} ms`);
+  inf(`n = ${pk.n.toString(16).slice(0, 32)}…`);
+
+  print('── Encrypt / Decrypt ─────────────────────────');
+  const msgs = [0n, 1n, 42n, 1000n, pk.n - 1n];
+  for (const m of msgs) {
+    const t2 = performance.now();
+    const c  = await paillierEncrypt(m, pk);
+    const t3 = performance.now();
+    const d  = paillierDecrypt(c, sk);
+    const t4 = performance.now();
+    d === m
+      ? ok(`encrypt(${m}) → decrypt → ${d}  [enc ${(t3-t2).toFixed(1)} ms, dec ${(t4-t3).toFixed(1)} ms]`)
+      : err(`encrypt(${m}) → decrypt → ${d}  MISMATCH`);
+  }
+
+  print('── ZKP válida ────────────────────────────────');
+  const validSet = buildValidSet(4, 1);     // [0,1,2,3,4]
+  const vote = 3n;
+  const t5 = performance.now();
+  const { ciphertext, proof } = await zkpGenerate(vote, validSet, pk);
+  const t6 = performance.now();
+  const valid = await zkpVerify(ciphertext, proof, validSet, pk);
+  const t7 = performance.now();
+  valid
+    ? ok(`zkpGenerate(vote=3, |V|=5) + zkpVerify → true  [gen ${(t6-t5).toFixed(0)} ms, ver ${(t7-t6).toFixed(0)} ms]`)
+    : err('zkpVerify → false (debería ser true)');
+
+  print('── ZKP rechaza prueba modificada ─────────────');
+  const badProof = { challenges: [...proof.challenges], responses: [...proof.responses] };
+  badProof.challenges[0] = badProof.challenges[0] ^ 1n;  // flip 1 bit
+  const invalid = await zkpVerify(ciphertext, badProof, validSet, pk);
+  !invalid
+    ? ok('zkpVerify con proof alterada → false (correcto)')
+    : err('zkpVerify con proof alterada → true (FALLO de seguridad)');
+
+  print('── ZKP con voto fuera del conjunto ───────────');
+  try {
+    await zkpGenerate(99n, validSet, pk);
+    err('Debería lanzar error para voto inválido');
+  } catch (e) {
+    ok(`Error esperado: ${e.message}`);
+  }
+
+  print('── Resumen ───────────────────────────────────');
+  const oks  = log.querySelectorAll('.ok').length;
+  const errs = log.querySelectorAll('.err').length;
+  print(`${oks} ok, ${errs} errores`, errs === 0 ? 'ok' : 'err');
+}
+
+run().catch(e => { err('Error inesperado: ' + e); console.error(e); });
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(New-Item -ItemType Directory -Force \"c:\\\\Projects\\\\tesis\\\\paillier-zkp-benchmark\\\\src\")",
+      "PowerShell(New-Item -ItemType Directory -Force \"c:\\\\Projects\\\\tesis\\\\paillier-zkp-benchmark\\\\results\")",
+      "PowerShell(New-Item -ItemType File -Path \"c:\\\\Projects\\\\tesis\\\\paillier-zkp-benchmark\\\\results\\\\.gitkeep\" -Force)"
+    ],
+    "additionalDirectories": [
+      "c:\\Users\\ilange\\.claude\\projects\\c--Projects-tesis\\memory",
+      "C:\\Users\\ilange\\.claude\\projects\\c--Projects-tesis"
+    ]
+  }
+}
