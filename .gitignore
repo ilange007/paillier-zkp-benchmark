@@ -1,0 +1,24 @@
+# Resultados de benchmark
+paillier-zkp-benchmark/results/*.csv
+
+# Dependencias (por si se añade npm en el futuro)
+node_modules/
+
+# Entornos Python
+.venv/
+__pycache__/
+*.pyc
+
+# Sistemas operativos
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editores
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Claude Code
+.claude/
