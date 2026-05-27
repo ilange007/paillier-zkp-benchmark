@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Benchmark Paillier + ZKP</title>
+  <style>
+    :root {
+      --bg:       #0d0d0d;
+      --surface:  #171717;
+      --surface2: #1f1f1f;
+      --border:   #2e2e2e;
+      --text:     #e2e2e2;
+      --text-dim: #888;
+      --accent:   #7df;
+      --ok:       #4f4;
+      --timeout:  #fa4;
+      --error:    #f44;
+      --current:  #1e2e38;
+      --mono:     'Consolas', 'Courier New', monospace;
+      --sans:     -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.5;
+      min-height: 100vh;
+      padding: 1rem;
+    }
+
+    .page-wrap {
+      max-width: 1400px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    /* ── Header ─────────────────────────────────────────────────────────── */
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 1.25rem 1.5rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    header h1 {
+      color: var(--accent);
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    header p {
+      color: var(--text-dim);
+      font-size: 0.8rem;
+      margin-top: 0.2rem;
+    }
+
+    .chip {
+      flex-shrink: 0;
+      background: #0d2233;
+      color: var(--accent);
+      border: 1px solid #1a4060;
+      border-radius: 20px;
+      padding: 0.3rem 0.9rem;
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      white-space: nowrap;
+    }
+
+    /* ── Main two-column grid ────────────────────────────────────────────── */
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      gap: 1rem;
+    }
+
+    @media (max-width: 768px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ── Panels ──────────────────────────────────────────────────────────── */
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+    }
+
+    .panel h2 {
+      color: var(--accent);
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      padding-bottom: 0.6rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    /* ── Form controls ───────────────────────────────────────────────────── */
+
+    .field { display: flex; flex-direction: column; gap: 0.3rem; }
+
+    label {
+      font-size: 0.78rem;
+      color: var(--text-dim);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    label .range-val {
+      color: var(--accent);
+      font-family: var(--mono);
+      font-weight: 600;
+    }
+
+    select, input[type="range"] {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      padding: 0.4rem 0.5rem;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    select:focus, input[type="range"]:focus { border-color: var(--accent); }
+
+    input[type="range"] {
+      padding: 0;
+      height: 4px;
+      cursor: pointer;
+      appearance: none;
+      -webkit-appearance: none;
+      accent-color: var(--accent);
+    }
+
+    select[multiple] {
+      resize: vertical;
+      min-height: 100px;
+      font-size: 0.78rem;
+    }
+
+    select[multiple] option { padding: 0.2rem 0.3rem; }
+
+    .scenario-hint {
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      font-style: italic;
+    }
+
+    /* ── Buttons ─────────────────────────────────────────────────────────── */
+
+    .btn-group {
+      display: flex;
+      gap: 0.5rem;
+      margin-top: 0.2rem;
+    }
+
+    button {
+      flex: 1;
+      padding: 0.55rem 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      cursor: pointer;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      font-weight: 600;
+      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+    }
+
+    #btnRun {
+      background: #0d2e1a;
+      color: var(--ok);
+      border-color: #1a4a28;
+    }
+    #btnRun:hover:not(:disabled) { background: #123d22; border-color: var(--ok); }
+
+    #btnCancel {
+      background: #2e1010;
+      color: var(--error);
+      border-color: #4a1a1a;
+    }
+    #btnCancel:hover:not(:disabled) { background: #3d1414; border-color: var(--error); }
+
+    button:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    /* ── Progress bars ───────────────────────────────────────────────────── */
+
+    .progress-section { display: flex; flex-direction: column; gap: 0.4rem; }
+
+    .progress-label-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.75rem;
+      color: var(--text-dim);
+    }
+    .progress-label-row span:last-child { color: var(--text); font-family: var(--mono); }
+
+    .progress-track {
+      height: 6px;
+      background: var(--surface2);
+      border-radius: 3px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 3px;
+      transition: width 0.2s ease;
+      width: 0%;
+    }
+
+    /* ── Info grid ───────────────────────────────────────────────────────── */
+
+    .info-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.6rem;
+      margin-top: 0.3rem;
+    }
+
+    .info-item {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 0.5rem 0.7rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+    }
+
+    .info-item.wide { grid-column: 1 / -1; }
+
+    .info-label {
+      font-size: 0.68rem;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+    }
+
+    .info-value {
+      font-family: var(--mono);
+      font-size: 0.88rem;
+      color: var(--text);
+    }
+
+    .info-value.accent { color: var(--accent); }
+
+    .unit { font-size: 0.68rem; color: var(--text-dim); }
+
+    /* ── Results section ─────────────────────────────────────────────────── */
+
+    .results-section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .results-section h2 {
+      color: var(--accent);
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      padding-bottom: 0.6rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .table-wrapper {
+      overflow: auto;
+      max-height: 360px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      white-space: nowrap;
+    }
+
+    thead {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+
+    th {
+      background: var(--surface2);
+      color: var(--text-dim);
+      font-weight: 600;
+      text-align: right;
+      padding: 0.5rem 0.8rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    th:first-child, th:nth-child(2), th:nth-child(3), th:last-child { text-align: center; }
+
+    td {
+      padding: 0.42rem 0.8rem;
+      text-align: right;
+      border-bottom: 1px solid #222;
+      color: var(--text);
+    }
+
+    td:first-child, td:nth-child(2), td:nth-child(3), td:last-child { text-align: center; }
+
+    tbody tr:last-child td { border-bottom: none; }
+
+    tbody tr:hover td { background: #1c1c1c; }
+
+    tbody tr.current td { background: var(--current); }
+
+    /* Status badge */
+    .status-badge {
+      display: inline-block;
+      padding: 0.15rem 0.5rem;
+      border-radius: 12px;
+      font-size: 0.72rem;
+      font-weight: 600;
+    }
+    .status-badge.ok      { background: #0d2e10; color: var(--ok);      border: 1px solid #1a4a1a; }
+    .status-badge.timeout { background: #2e1e08; color: var(--timeout); border: 1px solid #4a3010; }
+    .status-badge.error   { background: #2e0d0d; color: var(--error);   border: 1px solid #4a1515; }
+
+    /* Row tint by status */
+    tbody tr.timeout td { color: var(--text-dim); }
+    tbody tr.error   td { color: var(--text-dim); }
+
+    /* ── Footer ──────────────────────────────────────────────────────────── */
+
+    footer {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      padding: 1rem 1.25rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    #btnDownload {
+      flex: none;
+      background: #0d1e2e;
+      color: var(--accent);
+      border-color: #1a3a50;
+      font-size: 0.82rem;
+      padding: 0.5rem 1rem;
+    }
+    #btnDownload:hover:not(:disabled) { background: #122538; border-color: var(--accent); }
+
+    #suggestedFilename {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--text-dim);
+    }
+  </style>
+</head>
+<body>
+  <div class="page-wrap">
+
+    <!-- ── Header ─────────────────────────────────────────────────────────── -->
+    <header>
+      <div>
+        <h1>Benchmark Paillier + ZKP</h1>
+        <p>Tesis doctoral — Votación electrónica homomórfica con pruebas de pertenencia</p>
+      </div>
+      <span id="browserChip" class="chip">…</span>
+    </header>
+
+    <!-- ── Config + Progress ──────────────────────────────────────────────── -->
+    <div class="main-grid">
+
+      <!-- Config panel -->
+      <section class="panel">
+        <h2>Configuración</h2>
+
+        <div class="field">
+          <label for="keyBits">Tamaño de clave</label>
+          <select id="keyBits">
+            <option value="512">512 bits</option>
+            <option value="1024" selected>1024 bits</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="iterations">
+            Iteraciones
+            <span class="range-val"><span id="iterationsNum">30</span></span>
+          </label>
+          <input type="range" id="iterations" min="1" max="100" value="30">
+        </div>
+
+        <div class="field">
+          <label for="warmup">
+            Warmup
+            <span class="range-val"><span id="warmupNum">2</span></span>
+          </label>
+          <input type="range" id="warmup" min="0" max="10" value="2">
+        </div>
+
+        <div class="field">
+          <label for="scenarioSelect">Escenarios</label>
+          <select id="scenarioSelect" multiple size="9">
+            <option value='{"n":2,"k":1}'  selected>n=2,  k=1</option>
+            <option value='{"n":4,"k":1}'  selected>n=4,  k=1</option>
+            <option value='{"n":8,"k":1}'  selected>n=8,  k=1</option>
+            <option value='{"n":16,"k":1}' selected>n=16, k=1</option>
+            <option value='{"n":32,"k":1}' selected>n=32, k=1</option>
+            <option value='{"n":64,"k":1}' selected>n=64, k=1</option>
+            <option value='{"n":4,"k":2}'  selected>n=4,  k=2</option>
+            <option value='{"n":8,"k":2}'  selected>n=8,  k=2</option>
+            <option value='{"n":16,"k":2}' selected>n=16, k=2</option>
+            <option value='{"n":32,"k":2}' selected>n=32, k=2</option>
+            <option value='{"n":4,"k":3}'  selected>n=4,  k=3</option>
+            <option value='{"n":8,"k":3}'  selected>n=8,  k=3</option>
+            <option value='{"n":16,"k":3}' selected>n=16, k=3</option>
+            <option value='{"n":24,"k":3}' selected>n=24, k=3</option>
+            <option value='{"n":8,"k":4}'  selected>n=8,  k=4</option>
+            <option value='{"n":12,"k":4}' selected>n=12, k=4</option>
+            <option value='{"n":16,"k":4}' selected>n=16, k=4</option>
+          </select>
+          <span class="scenario-hint">Sin selección = ejecutar todos</span>
+        </div>
+
+        <div class="btn-group">
+          <button id="btnRun">&#9654; Ejecutar</button>
+          <button id="btnCancel" disabled>&#9632; Cancelar</button>
+        </div>
+      </section>
+
+      <!-- Progress panel -->
+      <section class="panel">
+        <h2>Progreso</h2>
+
+        <div class="progress-section">
+          <div class="progress-label-row">
+            <span>Global</span>
+            <span id="globalBarLabel">—</span>
+          </div>
+          <div class="progress-track">
+            <div id="globalBarFill" class="progress-fill"></div>
+          </div>
+        </div>
+
+        <div class="progress-section">
+          <div class="progress-label-row">
+            <span>Iteración</span>
+            <span id="iterBarLabel">—</span>
+          </div>
+          <div class="progress-track">
+            <div id="iterBarFill" class="progress-fill"></div>
+          </div>
+        </div>
+
+        <div class="info-grid">
+          <div class="info-item wide">
+            <span class="info-label">Escenario actual</span>
+            <span id="currentScenario" class="info-value accent">—</span>
+          </div>
+          <div class="info-item">
+            <span class="info-label">t_enc</span>
+            <span id="lastEnc" class="info-value">—</span>
+            <span class="unit">ms</span>
+          </div>
+          <div class="info-item">
+            <span class="info-label">t_zkp</span>
+            <span id="lastZkp" class="info-value">—</span>
+            <span class="unit">ms</span>
+          </div>
+          <div class="info-item wide">
+            <span class="info-label">ETA estimado</span>
+            <span id="eta" class="info-value">—</span>
+          </div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- ── Results table ───────────────────────────────────────────────────── -->
+    <section class="results-section">
+      <h2>Resultados</h2>
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>n</th>
+              <th>k</th>
+              <th>|V|</th>
+              <th>t_enc (ms)</th>
+              <th>t_zkp (ms)</th>
+              <th>t_total (ms)</th>
+              <th>min enc</th>
+              <th>max enc</th>
+              <th>min zkp</th>
+              <th>max zkp</th>
+              <th>iters</th>
+              <th>estado</th>
+            </tr>
+          </thead>
+          <tbody id="resultsTbody">
+            <tr id="emptyRow">
+              <td colspan="12" style="text-align:center;color:var(--text-dim);padding:2rem;">
+                Sin resultados — ejecute el benchmark para comenzar
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ── Footer ─────────────────────────────────────────────────────────── -->
+    <footer>
+      <button id="btnDownload" disabled>&#8595; Descargar CSV</button>
+      <span id="suggestedFilename"></span>
+    </footer>
+
+  </div>
+
+  <script type="module">
+    import { initUI } from './src/ui.js';
+    initUI();
+  </script>
+</body>
+</html>

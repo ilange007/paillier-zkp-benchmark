@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Test Fase 3 — UI Controller</title>
+  <style>
+    body { font-family: monospace; padding: 1rem; background: #111; color: #eee; }
+    h1   { color: #fff; margin-bottom: 0.5rem; }
+    h2   { color: #aaf; margin-top: 1.5rem; }
+    .ok    { color: #4f4; }
+    .error { color: #f44; }
+    pre  { margin: 0; }
+    #summary { font-size: 1.2rem; font-weight: bold; margin: 1rem 0; }
+    button {
+      margin-top: 0.5rem; padding: 0.4rem 1rem;
+      background: #224; color: #eef; border: 1px solid #aaf;
+      border-radius: 4px; cursor: pointer; font-family: monospace;
+    }
+    button:hover { background: #336; }
+    #uiFrame { margin-top: 0.5rem; }
+  </style>
+</head>
+<body>
+  <h1>Test Fase 3 — UI Controller</h1>
+  <p id="summary">Ejecutando…</p>
+
+  <h2>§1 fmtMs</h2>
+  <pre id="log-fmtMs"></pre>
+
+  <h2>§2 calcETA</h2>
+  <pre id="log-calcEta"></pre>
+
+  <h2>§3 readConfig</h2>
+  <pre id="log-readConfig"></pre>
+
+  <!-- Fixture DOM oculto que readConfig necesita para operar -->
+  <div id="config-fixture" style="display:none">
+    <select id="keyBits">
+      <option value="512">512 bits</option>
+      <option value="1024" selected>1024 bits</option>
+    </select>
+    <input type="range" id="iterations" min="1" max="100" value="30">
+    <span id="iterationsNum">30</span>
+    <input type="range" id="warmup" min="0" max="10" value="2">
+    <span id="warmupNum">2</span>
+    <select id="scenarioSelect" multiple>
+      <option value='{"n":2,"k":1}'  selected>n=2, k=1</option>
+      <option value='{"n":4,"k":1}'  selected>n=4, k=1</option>
+      <option value='{"n":8,"k":1}'  selected>n=8, k=1</option>
+      <option value='{"n":16,"k":1}' selected>n=16, k=1</option>
+      <option value='{"n":32,"k":1}' selected>n=32, k=1</option>
+      <option value='{"n":64,"k":1}' selected>n=64, k=1</option>
+      <option value='{"n":4,"k":2}'  selected>n=4, k=2</option>
+      <option value='{"n":8,"k":2}'  selected>n=8, k=2</option>
+      <option value='{"n":16,"k":2}' selected>n=16, k=2</option>
+      <option value='{"n":32,"k":2}' selected>n=32, k=2</option>
+      <option value='{"n":4,"k":3}'  selected>n=4, k=3</option>
+      <option value='{"n":8,"k":3}'  selected>n=8, k=3</option>
+      <option value='{"n":16,"k":3}' selected>n=16, k=3</option>
+      <option value='{"n":24,"k":3}' selected>n=24, k=3</option>
+      <option value='{"n":8,"k":4}'  selected>n=8, k=4</option>
+      <option value='{"n":12,"k":4}' selected>n=12, k=4</option>
+      <option value='{"n":16,"k":4}' selected>n=16, k=4</option>
+    </select>
+  </div>
+
+  <h2>§4 Smoke test de integración</h2>
+  <p>Ejecuta una suite reducida (1 iteración, 2 escenarios) a través de la UI real cargada en un iframe.</p>
+  <button id="btnSmoke">&#9654; Ejecutar smoke test</button>
+  <p id="smokeStatus">—</p>
+  <pre id="log-smoke"></pre>
+  <iframe id="uiFrame" src="index.html" style="width:100%;height:420px;border:1px solid #444;border-radius:4px;"></iframe>
+
+  <script type="module">
+    import { fmtMs, calcETA, readConfig } from './src/ui.js';
+
+    // ── Harness ───────────────────────────────────────────────────────────────
+
+    let passed = 0, total = 0;
+
+    function logLine(el, pass, desc, actual, expected) {
+      const div = document.createElement('div');
+      div.className = pass ? 'ok' : 'error';
+      div.textContent = pass
+        ? `✓ ${desc}`
+        : `✗ ${desc}  →  got ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`;
+      el.appendChild(div);
+    }
+
+    function assert(el, description, actual, expected) {
+      const pass = JSON.stringify(actual) === JSON.stringify(expected);
+      logLine(el, pass, description, actual, expected);
+      total++;
+      if (pass) passed++;
+    }
+
+    // ── §1 fmtMs ─────────────────────────────────────────────────────────────
+
+    {
+      const el = document.getElementById('log-fmtMs');
+
+      assert(el, 'fmtMs(4.23456)',   fmtMs(4.23456),   '4.23');
+      assert(el, 'fmtMs(0)',         fmtMs(0),          '0.00');
+      assert(el, 'fmtMs(100)',       fmtMs(100),        '100.00');
+      assert(el, 'fmtMs(0.005)',     fmtMs(0.005),      '0.01');
+      assert(el, 'fmtMs(1000.999)', fmtMs(1000.999),   '1001.00');
+
+      assert(el, 'fmtMs(NaN)',       fmtMs(NaN),        '');
+      assert(el, 'fmtMs(Infinity)',  fmtMs(Infinity),   '');
+      assert(el, 'fmtMs(-Infinity)', fmtMs(-Infinity),  '');
+      assert(el, 'fmtMs(null)',      fmtMs(null),       '');
+      assert(el, 'fmtMs(undefined)', fmtMs(undefined),  '');
+      assert(el, 'fmtMs("4.5")',     fmtMs('4.5'),      '');
+    }
+
+    // ── §2 calcETA ────────────────────────────────────────────────────────────
+
+    {
+      const el = document.getElementById('log-calcEta');
+
+      assert(el, 'calcETA(0,0,100)',      calcETA(0, 0, 100),       null);
+      assert(el, 'calcETA(5000,0,50)',    calcETA(5000, 0, 50),     null);
+      assert(el, 'calcETA(10000,10,100)', calcETA(10000, 10, 100),  90);
+      assert(el, 'calcETA(5000,5,5)',     calcETA(5000, 5, 5),      0);
+      assert(el, 'calcETA(1000,1,2)',     calcETA(1000, 1, 2),      1);
+      assert(el, 'calcETA(1500,1,2)',     calcETA(1500, 1, 2),      2);
+      assert(el, 'calcETA(3000,4,8)',     calcETA(3000, 4, 8),      3);
+    }
+
+    // ── §3 readConfig ─────────────────────────────────────────────────────────
+
+    {
+      const el = document.getElementById('log-readConfig');
+
+      // Caso A — valores por defecto (todo seleccionado)
+      const cfgA = readConfig();
+      assert(el, 'readConfig keyBits',          cfgA.keyBits,          1024);
+      assert(el, 'readConfig iterations',       cfgA.iterations,       30);
+      assert(el, 'readConfig warmupIterations', cfgA.warmupIterations, 2);
+      assert(el, 'readConfig scenarios length', cfgA.scenarios.length, 17);
+      assert(el, 'readConfig scenarios[0]',     cfgA.scenarios[0],     { n: 2, k: 1 });
+      assert(el, 'readConfig scenarios[16]',    cfgA.scenarios[16],    { n: 16, k: 4 });
+
+      // Caso B — sin escenarios seleccionados → null
+      Array.from(document.getElementById('scenarioSelect').options)
+        .forEach(o => o.selected = false);
+
+      const cfgB = readConfig();
+      assert(el, 'readConfig scenarios null when none selected', cfgB.scenarios, null);
+
+      // Caso C — keyBits y valores cambiados
+      document.getElementById('keyBits').value    = '512';
+      document.getElementById('iterations').value = '5';
+      document.getElementById('warmup').value     = '0';
+      const opts = document.getElementById('scenarioSelect').options;
+      Array.from(opts).forEach(o => o.selected = false);
+      opts[0].selected = true;  // n=2, k=1
+
+      const cfgC = readConfig();
+      assert(el, 'readConfig keyBits 512',   cfgC.keyBits,          512);
+      assert(el, 'readConfig iterations 5',  cfgC.iterations,       5);
+      assert(el, 'readConfig warmup 0',      cfgC.warmupIterations, 0);
+      assert(el, 'readConfig 1 scenario',    cfgC.scenarios.length, 1);
+      assert(el, 'readConfig single scen',   cfgC.scenarios[0],     { n: 2, k: 1 });
+    }
+
+    // ── Resumen de tests unitarios ────────────────────────────────────────────
+
+    const summaryEl = document.getElementById('summary');
+    summaryEl.textContent = `${passed} / ${total} tests pasaron`;
+    summaryEl.className = passed === total ? 'ok' : 'error';
+
+    // ── §4 Smoke test de integración ─────────────────────────────────────────
+
+    const frame = document.getElementById('uiFrame');
+
+    function addSmokeLog(msg, cls = '') {
+      const d = document.createElement('div');
+      if (cls) d.className = cls;
+      d.textContent = msg;
+      document.getElementById('log-smoke').appendChild(d);
+    }
+
+    function waitFor(condition, timeoutMs = 60000, intervalMs = 200) {
+      return new Promise((resolve, reject) => {
+        const start = Date.now();
+        const id = setInterval(() => {
+          if (condition()) { clearInterval(id); resolve(); }
+          else if (Date.now() - start > timeoutMs) {
+            clearInterval(id);
+            reject(new Error('waitFor timeout'));
+          }
+        }, intervalMs);
+      });
+    }
+
+    document.getElementById('btnSmoke').addEventListener('click', async () => {
+      document.getElementById('log-smoke').innerHTML = '';
+      document.getElementById('smokeStatus').textContent = 'Iniciando…';
+
+      try {
+        // Esperar carga del iframe
+        await waitFor(() => {
+          try { return !!frame.contentDocument?.getElementById('btnRun'); }
+          catch { return false; }
+        }, 10000);
+        addSmokeLog('✓ iframe cargado', 'ok');
+
+        const fd = frame.contentDocument;
+
+        // Configurar suite mínima: 512 bits, 1 iteración, warmup 0
+        fd.getElementById('keyBits').value    = '512';
+        fd.getElementById('iterations').value = '1';
+        fd.getElementById('warmup').value     = '0';
+
+        // Seleccionar solo n=4, k=1
+        const opts = fd.getElementById('scenarioSelect').options;
+        Array.from(opts).forEach(o => o.selected = false);
+        const target = Array.from(opts).find(o => o.value === '{"n":4,"k":1}');
+        if (target) target.selected = true;
+        addSmokeLog('✓ configuración reducida aplicada', 'ok');
+
+        // Ejecutar
+        fd.getElementById('btnRun').click();
+        addSmokeLog('✓ btnRun clickado', 'ok');
+
+        // Verificar que btnCancel se habilitó (estado running)
+        await waitFor(() => !fd.getElementById('btnCancel').disabled, 3000);
+        addSmokeLog('✓ UI entró en estado running', 'ok');
+
+        // Esperar a que aparezca al menos 1 fila de resultado
+        await waitFor(() => fd.getElementById('resultsTbody').rows.length >= 1, 60000);
+        addSmokeLog('✓ fila de resultado apareció en la tabla', 'ok');
+
+        // Esperar a que vuelva a idle/done (btnRun habilitado)
+        await waitFor(() => !fd.getElementById('btnRun').disabled, 5000);
+        addSmokeLog('✓ UI volvió a estado done', 'ok');
+
+        // Verificar contenido de la fila
+        const row = fd.getElementById('resultsTbody').rows[0];
+        const n   = row.cells[0].textContent.trim();
+        const k   = row.cells[1].textContent.trim();
+        const est = row.cells[11].textContent.trim();
+
+        if (n === '4')    addSmokeLog('✓ fila.n = 4', 'ok');
+        else              addSmokeLog(`✗ fila.n = ${n}, esperado 4`, 'error');
+
+        if (k === '1')    addSmokeLog('✓ fila.k = 1', 'ok');
+        else              addSmokeLog(`✗ fila.k = ${k}, esperado 1`, 'error');
+
+        if (est === 'ok') addSmokeLog('✓ estado = ok', 'ok');
+        else              addSmokeLog(`✗ estado = "${est}", esperado "ok"`, 'error');
+
+        // Verificar btnDownload habilitado
+        if (!fd.getElementById('btnDownload').disabled)
+          addSmokeLog('✓ btnDownload habilitado tras resultado', 'ok');
+        else
+          addSmokeLog('✗ btnDownload sigue deshabilitado', 'error');
+
+        document.getElementById('smokeStatus').textContent = 'Smoke test completado.';
+      } catch (err) {
+        addSmokeLog(`✗ Error: ${err.message}`, 'error');
+        document.getElementById('smokeStatus').textContent = 'Smoke test falló.';
+      }
+    });
+  </script>
+</body>
+</html>
